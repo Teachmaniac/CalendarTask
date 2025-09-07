@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dynamic Calendar Redesign</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600;700&display=swap');
+        
+        * {
+            font-family: 'Lexend', sans-serif;
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: #f3f4f6;
+            overflow: hidden;
+        }
+
+        #animated-bg {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: -1;
+            background: linear-gradient(125deg, #89f7fe, #66a6ff, #a881ff, #ff8484);
+            background-size: 400% 400%;
+            animation: gradient-animation 15s ease infinite;
+        }
+
+        @keyframes gradient-animation {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        #calendar-container {
+            max-width: 1100px; margin: 2rem auto; padding: 2rem;
+            background: rgba(255, 255, 255, 0.6);
+            backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+            border-radius: 2rem; box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+
+        .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+        .calendar-day, .calendar-header-day { text-align: center; padding: 0.5rem; }
+        .calendar-day {
+            border-radius: 1rem; transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            cursor: pointer; min-height: 110px; display: flex; flex-direction: column;
+            align-items: flex-start; padding: 0.75rem; position: relative;
+        }
+        .calendar-day:not(.empty):hover {
+            background-color: rgba(255, 255, 255, 0.5); transform: translateY(-5px) scale(1.02);
+            box-shadow: 0 8px 20px rgba(0,0,0,0.08);
+        }
+        .day-number { font-weight: 600; margin-bottom: 6px; color: #333; }
+        .today .day-number {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white;
+            border-radius: 50%; width: 32px; height: 32px; display: inline-flex;
+            align-items: center; justify-content: center;
+            box-shadow: 0 4px 12px rgba(118, 75, 162, 0.4);
+        }
+        .event-bar {
+            width: 100%; padding: 4px 8px; font-size: 0.8rem; font-weight: 500;
+            color: white; border-radius: 6px; margin-top: 4px; white-space: nowrap;
+            overflow: hidden; text-overflow: ellipsis; cursor: pointer;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1); transition: transform 0.2s ease;
+        }
+        .event-bar:hover { transform: scale(1.05); }
+
+        #fab {
+            position: fixed; bottom: 30px; right: 30px; width: 60px; height: 60px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-radius: 50%; box-shadow: 0 8px 24px rgba(102, 126, 234, 0.5);
+            display: flex; align-items: center; justify-content: center;
+            cursor: pointer; transition: all 0.3s ease;
+        }
+        #fab:hover { transform: scale(1.1) rotate(90deg); box-shadow: 0 12px 32px rgba(102, 126, 234, 0.6); }
+
+        #event-modal-container {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.3); backdrop-filter: blur(5px);
+            display: flex; align-items: center; justify-content: center;
+            opacity: 0; visibility: hidden; transition: opacity 0.3s ease, visibility 0.3s ease; z-index: 100;
+        }
+        #event-modal-container.visible { opacity: 1; visibility: visible; }
+        .mobile-container {
+            width: 375px; height: 812px; background: #fff; box-shadow: 0 0 40px rgba(0,0,0,0.2);
+            position: relative; overflow: hidden; border-radius: 40px; border: 8px solid #111;
+            transform: scale(0.95); transition: transform 0.3s ease;
+        }
+        #event-modal-container.visible .mobile-container { transform: scale(1); }
+        .color-picker { width: 32px; height: 32px; border-radius: 50%; cursor: pointer; transition: all 0.2s ease; }
+
+        #event-tooltip {
+            position: absolute; background-color: #1f2937; color: white;
+            padding: 10px 14px; border-radius: 10px; font-size: 0.9rem;
+            z-index: 101; opacity: 0; visibility: hidden; pointer-events: none;
+            transition: opacity 0.2s ease, transform 0.2s ease;
+            transform: translateY(10px);
+        }
+        #event-tooltip.visible { opacity: 1; visibility: visible; transform: translateY(0); }
+        
+        input[type="time"]::-webkit-calendar-picker-indicator {
+            cursor: pointer;
+            filter: invert(0.5);
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4">
+
+    <div id="animated-bg"></div>
+
+    <div id="calendar-container">
+        <!-- **NEW**: Header now contains the logo and navigation controls -->
+        <div class="flex items-center justify-between mb-6">
+            <!-- Logo Added -->
+            <img src="data:image/png;base64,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" alt="Under 25 Logo" class="h-10 w-10">
+            
+            <!-- Navigation controls grouped to the right -->
+            <div class="flex items-center space-x-4">
+                <button id="prev-month-btn" class="p-2 rounded-full hover:bg-white/50 transition-colors"><svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-gray-700" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg></button>
+                <h2 id="month-year-header" class="text-2xl font-bold text-gray-800 tracking-tight"></h2>
+                <button id="next-month-btn" class="p-2 rounded-full hover:bg-white/50 transition-colors"><svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-gray-700" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg></button>
+            </div>
+        </div>
+
+        <div class="calendar-grid calendar-header">
+            <div class="calendar-header-day font-bold text-purple-700">Sun</div><div class="calendar-header-day font-bold text-gray-600">Mon</div><div class="calendar-header-day font-bold text-gray-600">Tue</div><div class="calendar-header-day font-bold text-gray-600">Wed</div><div class="calendar-header-day font-bold text-gray-600">Thu</div><div class="calendar-header-day font-bold text-gray-600">Fri</div><div class="calendar-header-day font-bold text-purple-700">Sat</div>
+        </div>
+        <div class="calendar-grid" id="calendar-body"></div>
+    </div>
+    
+    <div id="fab"><svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" /></svg></div>
+
+    <div id="event-tooltip"></div>
+
+    <div id="event-modal-container">
+        <div class="mobile-container">
+            <div class="gradient-bg text-white p-4 flex items-center justify-between" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">
+                <button onclick="closeEventModal()" class="p-2 hover:bg-white/20 rounded-full transition-colors"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg></button>
+                <h1 class="text-lg font-semibold" id="modal-title">New Event</h1>
+                <button onclick="saveEvent()" class="bg-white/20 px-4 py-2 rounded-full text-sm font-medium hover:bg-white/30 transition-colors">Save</button>
+            </div>
+            <div class="p-4 space-y-6 pb-24 h-full overflow-y-auto">
+                <div><input type="text" id="eventTitle" placeholder="Event title..." class="w-full text-xl font-medium border-none outline-none bg-transparent placeholder-gray-400 p-2"><div class="h-px bg-gray-200 mt-2"></div></div>
+                <div><div class="flex items-center space-x-2 mb-2"><span class="text-lg">📍</span><input type="text" id="eventLocation" placeholder="Add location" class="flex-1 p-2 border-none outline-none bg-transparent placeholder-gray-400"></div><div class="h-px bg-gray-200"></div></div>
+                <div><div class="flex items-center space-x-2 mb-2"><span class="text-lg">⏰</span><input type="time" id="eventTime" class="flex-1 p-2 border-none outline-none bg-transparent text-gray-700 w-full font-medium"></div><div class="h-px bg-gray-200"></div></div>
+                <div>
+                    <p class="text-sm text-gray-600 font-medium mb-3">🎨 Event color</p>
+                    <div class="flex space-x-3" id="color-palette">
+                        <div class="color-picker" data-color="#89f7fe" style="background-color: #89f7fe;" onclick="selectColor(this)"></div>
+                        <div class="color-picker" data-color="#66a6ff" style="background-color: #66a6ff;" onclick="selectColor(this)"></div>
+                        <div class="color-picker" data-color="#a881ff" style="background-color: #a881ff;" onclick="selectColor(this)"></div>
+                        <div class="color-picker" data-color="#ff8484" style="background-color: #ff8484;" onclick="selectColor(this)"></div>
+                        <div class="color-picker" data-color="#f9d423" style="background-color: #f9d423;" onclick="selectColor(this)"></div>
+                        <div class="color-picker" data-color="#ff9a8b" style="background-color: #ff9a8b;" onclick="selectColor(this)"></div>
+                    </div>
+                </div>
+            </div>
+            <div id="successMessage" class="hidden absolute inset-0 bg-black/50 flex items-center justify-center"><div class="bg-white rounded-2xl p-6 mx-4 text-center"><h3 class="text-lg font-semibold mb-2">Event Created!</h3></div></div>
+        </div>
+    </div>
+
+
+    <script>
+        // --- STATE & CONFIG ---
+        let events = {}; 
+        let currentDate = new Date();
+        let selectedDate = null;
+
+        // --- DOM ELEMENTS ---
+        const monthYearHeader = document.getElementById('month-year-header');
+        const calendarBody = document.getElementById('calendar-body');
+        const fab = document.getElementById('fab');
+
+        // --- CALENDAR LOGIC ---
+        function renderCalendar() {
+            calendarBody.innerHTML = '';
+            const year = currentDate.getFullYear();
+            const month = currentDate.getMonth();
+            
+            monthYearHeader.textContent = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' }).format(currentDate);
+            
+            const firstDayOfMonth = new Date(year, month, 1).getDay();
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+            for (let i = 0; i < firstDayOfMonth; i++) {
+                calendarBody.innerHTML += `<div class="calendar-day empty"></div>`;
+            }
+
+            for (let day = 1; day <= daysInMonth; day++) {
+                const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                const today = new Date();
+                const isToday = year === today.getFullYear() && month === today.getMonth() && day === today.getDate();
+
+                const dayCell = document.createElement('div');
+                dayCell.className = 'calendar-day';
+                if (isToday) dayCell.classList.add('today');
+                dayCell.dataset.date = dateStr;
+                dayCell.onclick = () => openEventModal(dateStr);
+                
+                dayCell.innerHTML = `<span class="day-number">${day}</span>`;
+                
+                if (events[dateStr]) {
+                    events[dateStr].sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+                    
+                    events[dateStr].forEach(event => {
+                        const eventDiv = document.createElement('div');
+                        eventDiv.className = 'event-bar';
+                        eventDiv.textContent = event.title;
+                        eventDiv.style.background = `linear-gradient(135deg, ${event.color}, ${getDarkerShade(event.color)})`;
+                        eventDiv.onmouseover = (e) => showTooltip(e.target, event);
+                        eventDiv.onmouseout = hideTooltip;
+                        dayCell.appendChild(eventDiv);
+                    });
+                }
+                
+                calendarBody.appendChild(dayCell);
+            }
+        }
+        
+        document.getElementById('prev-month-btn').onclick = () => { currentDate.setMonth(currentDate.getMonth() - 1); renderCalendar(); };
+        document.getElementById('next-month-btn').onclick = () => { currentDate.setMonth(currentDate.getMonth() + 1); renderCalendar(); };
+        fab.onclick = () => {
+            const today = new Date();
+            const year = today.getFullYear();
+            const month = String(today.getMonth() + 1).padStart(2, '0');
+            const day = String(today.getDate()).padStart(2, '0');
+            openEventModal(`${year}-${month}-${day}`);
+        };
+
+        // --- EVENT MODAL LOGIC ---
+        const eventModalContainer = document.getElementById('event-modal-container');
+        const successMessage = document.getElementById('successMessage');
+
+        function openEventModal(date) {
+            selectedDate = date;
+            const dateObj = new Date(date + 'T00:00:00');
+            const formattedDate = new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric' }).format(dateObj);
+            document.getElementById('modal-title').textContent = `New Event on ${formattedDate}`;
+            
+            const now = new Date();
+            now.setHours(now.getHours() + 1);
+            now.setMinutes(0);
+            document.getElementById('eventTime').value = now.toTimeString().substring(0, 5);
+            
+            eventModalContainer.classList.add('visible');
+            selectColor(document.querySelector('#color-palette .color-picker'));
+        }
+
+        function closeEventModal() {
+            eventModalContainer.classList.remove('visible');
+            document.getElementById('eventTitle').value = '';
+            document.getElementById('eventLocation').value = '';
+            document.getElementById('eventTime').value = '';
+        }
+
+        function saveEvent() {
+            const title = document.getElementById('eventTitle').value.trim();
+            const location = document.getElementById('eventLocation').value.trim();
+            const time = document.getElementById('eventTime').value;
+
+            if (!title) {
+                alert('Event title is required!');
+                return;
+            }
+
+            const newEvent = {
+                title: title,
+                color: document.querySelector('.color-picker.selected').dataset.color,
+                location: location,
+                time: time
+            };
+
+            if (!events[selectedDate]) events[selectedDate] = [];
+            events[selectedDate].push(newEvent);
+
+            successMessage.classList.remove('hidden');
+            setTimeout(() => {
+                successMessage.classList.add('hidden');
+                closeEventModal();
+                renderCalendar();
+            }, 1000);
+        }
+
+        function selectColor(element) {
+            document.querySelectorAll('.color-picker').forEach(p => { p.classList.remove('selected', 'ring-2', 'ring-offset-2', 'ring-indigo-500'); });
+            element.classList.add('selected', 'ring-2', 'ring-offset-2', 'ring-indigo-500');
+        }
+
+        // --- TOOLTIP LOGIC ---
+        const tooltip = document.getElementById('event-tooltip');
+
+        function showTooltip(element, event) {
+            const rect = element.getBoundingClientRect();
+            let tooltipContent = '';
+            if (event.time) {
+                tooltipContent += `<div class="font-bold text-base mb-1">${formatTime(event.time)}</div>`;
+            }
+            tooltipContent += `<div class="font-medium">${event.title}</div>`;
+            if (event.location) {
+                tooltipContent += `<div class="text-xs mt-1 text-gray-300">📍 ${event.location}</div>`;
+            }
+            tooltip.innerHTML = tooltipContent;
+
+            const tooltipRect = tooltip.getBoundingClientRect();
+            tooltip.style.left = `${rect.left + (rect.width / 2) - (tooltipRect.width / 2)}px`;
+            tooltip.style.top = `${rect.top - tooltipRect.height - 10}px`;
+            tooltip.classList.add('visible');
+        }
+
+        function hideTooltip() {
+            tooltip.classList.remove('visible');
+        }
+
+        // --- UTILITIES ---
+        function getDarkerShade(hex) {
+            const hexValue = String(hex).replace('#', '');
+            let r = parseInt(hexValue.substring(0, 2), 16), g = parseInt(hexValue.substring(2, 4), 16), b = parseInt(hexValue.substring(4, 6), 16);
+            r = Math.max(0, r - 30); g = Math.max(0, g - 30); b = Math.max(0, b - 30);
+            return `rgb(${r}, ${g}, ${b})`;
+        }
+
+        function formatTime(timeString) {
+            if (!timeString) return '';
+            const [hourString, minute] = timeString.split(":");
+            const hour = +hourString % 24;
+            return (hour % 12 || 12) + ":" + minute + (hour < 12 ? " AM" : " PM");
+        }
+
+        // --- INITIAL RENDER ---
+        document.addEventListener('DOMContentLoaded', renderCalendar);
+    </script>
+</body>
+</html>
